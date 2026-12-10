@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donor Dashboard — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>Donor Dashboard</h1>
+                <p class="page-subtitle">Manage your surplus food listings, approve NGO requests, and confirm pickups.</p>
+            </div>
+            <a class="btn btn-accent" href="/listing-form.html">+ Post Surplus Food</a>
+        </div>
+
+        <div id="dashAlert"></div>
+
+        <div class="tabs" id="statusTabs">
+            <button class="tab-btn active" data-status="">All Listings</button>
+            <button class="tab-btn" data-status="AVAILABLE">Available</button>
+            <button class="tab-btn" data-status="RESERVED">Reserved</button>
+            <button class="tab-btn" data-status="COLLECTED">Collected</button>
+            <button class="tab-btn" data-status="EXPIRED">Expired</button>
+            <button class="tab-btn" data-status="CANCELLED">Cancelled</button>
+        </div>
+
+        <div id="listingsState"></div>
+        <div id="listingsContainer" style="display:flex; flex-direction:column; gap:1rem;"></div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import {
+            apiFetch, initNavbar, escapeHtml, formatDateTime,
+            statusBadge, startCountdownTicker
+        } from '/js/api.js';
+
+        let currentStatus = '';
+        let tickerId = null;
+
+        async function bootstrap() {
+            const session = await initNavbar('donor');
+            if (!session || !session.authenticated || session.role !== 'DONOR') {
+                window.location.href = '/login.html';
+                return;
+            }
+            await loadListings();
+        }
+
+        async function loadListings() {
+            const stateEl = document.getElementById('listingsState');
+            const container = document.getElementById('listingsContainer');
+            if (tickerId) clearInterval(tickerId);
+
+            stateEl.innerHTML = '<div class="state-box"><div class="spinner"></div>Loading your listings...</div>';
+            container.innerHTML = '';
+
+            try {
+                const url = currentStatus ? `/api/donor/listings?status=${currentStatus}` : '/api/donor/listings';
+                const listings = await apiFetch(url);
+                if (!listings || listings.length === 0) {
+                    stateEl.innerHTML = '<div class="state-box">No food listings found in this view. <a href="/listing-form.html">Create your first listing &rarr;</a></div>';
+                    return;
+                }
+                stateEl.innerHTML = '';
+
+                container.innerHTML = listings.map(l => `
+                    <div class="card" data-listing-id="${l.id}">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
+                            <div>
+                                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                    <h3 style="margin:0;">${escapeHtml(l.title)}</h3>
+                                    ${statusBadge(l.status)}
+                                    <span class="badge ${l.dietaryType === 'VEG' ? 'badge-veg' : 'badge-nonveg'}">${escapeHtml(l.dietaryType)}</span>
+                                </div>
+                                <div style="font-size:0.9rem; color:var(--text-500); margin-top:0.35rem;">
+                                    ${escapeHtml(l.quantity)} ${escapeHtml(l.unit)} &middot; ${escapeHtml(l.pickupAddress)}, ${escapeHtml(l.city)}
+                                    &middot; Expires ${formatDateTime(l.expiresAt)}
+                                </div>
+                                ${l.status === 'AVAILABLE' || l.status === 'RESERVED' ? `
+                                    <div style="margin-top:0.3rem;">
+                                        <span class="countdown" data-expires-at="${escapeHtml(l.expiresAt)}"></span>
+                                    </div>
+                                ` : ''}
+                            </div>
+                            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline btn-sm view-reqs-btn" data-id="${l.id}">
+                                    Requests (${l.pendingRequestsCount} pending)
+                                </button>
+                                ${l.status === 'AVAILABLE' ? `
+                                    <a class="btn btn-outline btn-sm" href="/listing-form.html?id=${l.id}">Edit</a>
+                                ` : ''}
+                                ${(l.status === 'AVAILABLE' || l.status === 'RESERVED') ? `
+                                    <button type="button" class="btn btn-danger btn-sm cancel-listing-btn" data-id="${l.id}">Cancel</button>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        ${l.status === 'RESERVED' ? `
+                            <form class="collect-form" data-id="${l.id}" style="margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
+                                <label style="font-weight:700; font-size:0.9rem;">Confirm Pickup Code:</label>
+                                <input class="form-control" style="max-width:180px; text-transform:uppercase;" placeholder="e.g. FB7429" maxlength="12" required>
+                                <button type="submit" class="btn btn-primary btn-sm">Mark Collected</button>
+                            </form>
+                        ` : ''}
+
+                        <div class="requests-panel" id="reqs-${l.id}" style="display:none; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border);"></div>
+                    </div>
+                `).join('');
+
+                tickerId = startCountdownTicker(container);
+                wireCardHandlers();
+            } catch (err) {
+                stateEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        function wireCardHandlers() {
+            document.querySelectorAll('.view-reqs-btn').forEach(btn => {
+                btn.addEventListener('click', () => loadRequestsForListing(btn.getAttribute('data-id')));
+            });
+
+            document.querySelectorAll('.cancel-listing-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    if (!confirm('Cancel this food listing? Any open requests will be rejected.')) return;
+                    try {
+                        await apiFetch(`/api/donor/listings/${btn.getAttribute('data-id')}/cancel`, { method: 'POST' });
+                        await loadListings();
+                    } catch (err) {
+                        showAlert(err.message, 'error');
+                    }
+                });
+            });
+
+            document.querySelectorAll('.collect-form').forEach(form => {
+                form.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const id = form.getAttribute('data-id');
+                    const code = form.querySelector('input').value.trim();
+                    try {
+                        await apiFetch(`/api/donor/listings/${id}/collect`, {
+                            method: 'POST',
+                            body: JSON.stringify({ pickupCode: code })
+                        });
+                        showAlert('Pickup confirmed! Listing marked as COLLECTED.', 'success');
+                        await loadListings();
+                    } catch (err) {
+                        showAlert(err.message, 'error');
+                    }
+                });
+            });
+        }
+
+        async function loadRequestsForListing(listingId) {
+            const panel = document.getElementById(`reqs-${listingId}`);
+            if (panel.style.display === 'block') {
+                panel.style.display = 'none';
+                return;
+            }
+            panel.style.display = 'block';
+            panel.innerHTML = '<div style="color:var(--text-500);">Loading requests...</div>';
+
+            try {
+                const reqs = await apiFetch(`/api/donor/listings/${listingId}/requests`);
+                if (!reqs || reqs.length === 0) {
+                    panel.innerHTML = '<div style="color:var(--text-500);">No NGO requests received for this listing yet.</div>';
+                    return;
+                }
+                panel.innerHTML = reqs.map(r => `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; padding:0.6rem 0; border-bottom:1px solid #f3f4f6; flex-wrap:wrap;">
+                        <div>
+                            <strong>${escapeHtml(r.ngoOrganization || r.ngoName)}</strong>
+                            ${statusBadge(r.status)}
+                            <div style="font-size:0.85rem; color:var(--text-500);">
+                                Contact: ${escapeHtml(r.ngoPhone)} &middot; Requested ${formatDateTime(r.createdAt)}
+                            </div>
+                            ${r.note ? `<div style="font-size:0.87rem; color:var(--text-700); margin-top:0.2rem;">"${escapeHtml(r.note)}"</div>` : ''}
+                        </div>
+                        ${r.status === 'PENDING' ? `
+                            <div style="display:flex; gap:0.4rem;">
+                                <button type="button" class="btn btn-primary btn-sm approve-req-btn" data-req-id="${r.id}">Approve</button>
+                                <button type="button" class="btn btn-outline btn-sm reject-req-btn" data-req-id="${r.id}">Reject</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `).join('');
+
+                panel.querySelectorAll('.approve-req-btn').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        try {
+                            await apiFetch(`/api/donor/requests/${btn.getAttribute('data-req-id')}/approve`, { method: 'POST' });
+                            showAlert('Request approved! A pickup code was sent to the NGO, and other pending requests were declined.', 'success');
+                            await loadListings();
+                        } catch (err) {
+                            showAlert(err.message, 'error');
+                        }
+                    });
+                });
+
+                panel.querySelectorAll('.reject-req-btn').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        try {
+                            await apiFetch(`/api/donor/requests/${btn.getAttribute('data-req-id')}/reject`, { method: 'POST' });
+                            await loadRequestsForListing(listingId);
+                            panel.style.display = 'block';
+                        } catch (err) {
+                            showAlert(err.message, 'error');
+                        }
+                    });
+                });
+            } catch (err) {
+                panel.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        function showAlert(msg, type) {
+            document.getElementById('dashAlert').innerHTML = `<div class="alert alert-${type}">${escapeHtml(msg)}</div>`;
+        }
+
+        document.querySelectorAll('#statusTabs .tab-btn').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('#statusTabs .tab-btn').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                currentStatus = tab.getAttribute('data-status');
+                loadListings();
+            });
+        });
+
+        bootstrap();
+    </script>
+</body>
+</html>
+

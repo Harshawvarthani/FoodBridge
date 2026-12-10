@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>Admin Control Center</h1>
+                <p class="page-subtitle">Verify or block NGOs and donors, monitor listings, and track impact.</p>
+            </div>
+        </div>
+
+        <div id="adminAlert"></div>
+
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card"><div class="stat-value" id="sMeals">--</div><div class="stat-label">Meals Saved</div></div>
+            <div class="stat-card"><div class="stat-value" id="sActive">--</div><div class="stat-label">Active Listings</div></div>
+            <div class="stat-card"><div class="stat-value" id="sCompleted">--</div><div class="stat-label">Completed Donations</div></div>
+            <div class="stat-card accent"><div class="stat-value" id="sExpired">--</div><div class="stat-label">Expired Donations</div></div>
+            <div class="stat-card accent"><div class="stat-value" id="sPending">--</div><div class="stat-label">Pending Verifications</div></div>
+        </div>
+
+        <div class="tabs" id="adminTabs">
+            <button class="tab-btn active" data-tab="ngos">NGOs</button>
+            <button class="tab-btn" data-tab="donors">Donors</button>
+            <button class="tab-btn" data-tab="listings">All Food Listings</button>
+        </div>
+
+        <div id="tabState"></div>
+        <div class="table-wrap" id="tabTableWrap"></div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import { apiFetch, initNavbar, escapeHtml, formatDateTime, statusBadge } from '/js/api.js';
+
+        let activeTab = 'ngos';
+
+        async function bootstrap() {
+            const session = await initNavbar('admin');
+            if (!session || !session.authenticated || session.role !== 'ADMIN') {
+                window.location.href = '/login.html';
+                return;
+            }
+            await Promise.all([loadStats(), loadTab()]);
+        }
+
+        async function loadStats() {
+            const s = await apiFetch('/api/admin/stats');
+            document.getElementById('sMeals').textContent = s.mealsSaved;
+            document.getElementById('sActive').textContent = s.activeListings;
+            document.getElementById('sCompleted').textContent = s.completedDonations;
+            document.getElementById('sExpired').textContent = s.expiredDonations;
+            document.getElementById('sPending').textContent = s.pendingVerifications;
+        }
+
+        async function loadTab() {
+            const stateEl = document.getElementById('tabState');
+            const wrapEl = document.getElementById('tabTableWrap');
+            stateEl.innerHTML = '<div class="state-box"><div class="spinner"></div>Loading data...</div>';
+            wrapEl.innerHTML = '';
+
+            try {
+                if (activeTab === 'ngos' || activeTab === 'donors') {
+                    const role = activeTab === 'ngos' ? 'NGO' : 'DONOR';
+                    const users = await apiFetch(`/api/admin/users?role=${role}`);
+                    stateEl.innerHTML = '';
+                    if (!users.length) {
+                        stateEl.innerHTML = '<div class="state-box">No accounts found.</div>';
+                        return;
+                    }
+                    wrapEl.innerHTML = `
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Organization / Name</th>
+                                    <th>Email &amp; Phone</th>
+                                    <th>City</th>
+                                    <th>Details</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${users.map(u => `
+                                    <tr>
+                                        <td>
+                                            <strong>${escapeHtml(u.organizationName || u.fullName)}</strong><br>
+                                            <span style="color:var(--text-500); font-size:0.83rem;">${escapeHtml(u.fullName)}</span>
+                                        </td>
+                                        <td>${escapeHtml(u.email)}<br><span style="color:var(--text-500);">${escapeHtml(u.phone)}</span></td>
+                                        <td>${escapeHtml(u.city || '')}</td>
+                                        <td>${u.registrationNumber ? `Reg: ${escapeHtml(u.registrationNumber)}` : escapeHtml(u.donorType || '')}</td>
+                                        <td>
+                                            ${u.verified ? '<span class="badge badge-verified">Verified</span>' : '<span class="badge badge-pending">Pending</span>'}
+                                            ${u.blocked ? '<span class="badge badge-nonveg">Blocked</span>' : ''}
+                                        </td>
+                                        <td style="white-space:nowrap;">
+                                            <button type="button" class="btn btn-sm ${u.verified ? 'btn-outline' : 'btn-primary'} verify-btn" data-id="${u.id}" data-val="${!u.verified}">
+                                                ${u.verified ? 'Revoke' : 'Verify'}
+                                            </button>
+                                            <button type="button" class="btn btn-sm ${u.blocked ? 'btn-outline' : 'btn-danger'} block-btn" data-id="${u.id}" data-val="${!u.blocked}">
+                                                ${u.blocked ? 'Unblock' : 'Block'}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    `;
+                    wireUserActions();
+                } else {
+                    const listings = await apiFetch('/api/admin/listings');
+                    stateEl.innerHTML = '';
+                    if (!listings.length) {
+                        stateEl.innerHTML = '<div class="state-box">No listings found.</div>';
+                        return;
+                    }
+                    wrapEl.innerHTML = `
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Title</th>
+                                    <th>Donor</th>
+                                    <th>Qty</th>
+                                    <th>City</th>
+                                    <th>Expires</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${listings.map(l => `
+                                    <tr>
+                                        <td><a href="/listing.html?id=${l.id}"><strong>${escapeHtml(l.title)}</strong></a></td>
+                                        <td>${escapeHtml(l.donorOrganization || l.donorName)}</td>
+                                        <td>${escapeHtml(l.quantity)} ${escapeHtml(l.unit)}</td>
+                                        <td>${escapeHtml(l.city)}</td>
+                                        <td>${formatDateTime(l.expiresAt)}</td>
+                                        <td>${statusBadge(l.status)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    `;
+                }
+            } catch (err) {
+                stateEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        function wireUserActions() {
+            document.querySelectorAll('.verify-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    const value = btn.getAttribute('data-val') === 'true';
+                    try {
+                        await apiFetch(`/api/admin/users/${id}/verify`, {
+                            method: 'POST',
+                            body: JSON.stringify({ value })
+                        });
+                        await Promise.all([loadStats(), loadTab()]);
+                    } catch (err) {
+                        document.getElementById('adminAlert').innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                    }
+                });
+            });
+
+            document.querySelectorAll('.block-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    const value = btn.getAttribute('data-val') === 'true';
+                    try {
+                        await apiFetch(`/api/admin/users/${id}/block`, {
+                            method: 'POST',
+                            body: JSON.stringify({ value })
+                        });
+                        await Promise.all([loadStats(), loadTab()]);
+                    } catch (err) {
+                        document.getElementById('adminAlert').innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                    }
+                });
+            });
+        }
+
+        document.querySelectorAll('#adminTabs .tab-btn').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('#adminTabs .tab-btn').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                activeTab = tab.getAttribute('data-tab');
+                loadTab();
+            });
+        });
+
+        bootstrap();
+    </script>
+</body>
+</html>
+

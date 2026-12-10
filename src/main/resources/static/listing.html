@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Listing Details — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container">
+        <div style="margin-bottom:1rem;">
+            <a href="/browse.html" class="btn btn-outline btn-sm">&larr; Back to Browse</a>
+        </div>
+
+        <div id="detailState"></div>
+        <div id="detailContent" style="display:none;"></div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import {
+            apiFetch, initNavbar, escapeHtml, formatCategory,
+            formatDateTime, statusBadge, getCountdownInfo, startCountdownTicker
+        } from '/js/api.js';
+
+        const params = new URLSearchParams(window.location.search);
+        const listingId = params.get('id');
+
+        async function load() {
+            const session = await initNavbar('browse');
+            const stateEl = document.getElementById('detailState');
+            const contentEl = document.getElementById('detailContent');
+
+            if (!listingId) {
+                stateEl.innerHTML = '<div class="alert alert-error">Missing listing ID.</div>';
+                return;
+            }
+
+            stateEl.innerHTML = '<div class="state-box"><div class="spinner"></div>Loading listing details...</div>';
+
+            try {
+                const detail = await apiFetch(`/api/listings/${listingId}`);
+                const l = detail.listing;
+                const myReq = detail.myRequest;
+                const countdown = getCountdownInfo(l.expiresAt);
+
+                stateEl.innerHTML = '';
+                contentEl.style.display = 'block';
+
+                const imgHtml = l.imagePath
+                    ? `<img src="${escapeHtml(l.imagePath)}" alt="${escapeHtml(l.title)}" style="width:100%; max-height:360px; object-fit:cover; border-radius:var(--radius);">`
+                    : `<div class="listing-img" style="height:260px; border-radius:var(--radius);">${escapeHtml(formatCategory(l.category))}</div>`;
+
+                let actionCard = '';
+                if (!session || !session.authenticated) {
+                    actionCard = `
+                        <div class="alert alert-info">
+                            Are you a verified NGO? <a href="/login.html">Log in</a> to request this food before it expires.
+                        </div>
+                    `;
+                } else if (session.role === 'NGO') {
+                    if (!session.verified) {
+                        actionCard = `
+                            <div class="alert alert-warning">
+                                Your NGO account is pending admin verification. Only verified NGOs can request food.
+                            </div>
+                        `;
+                    } else if (myReq && (myReq.status === 'PENDING' || myReq.status === 'APPROVED')) {
+                        actionCard = `
+                            <div class="card" style="background:var(--green-50); border-color:#bbf7d0;">
+                                <h3 style="margin-top:0;">Your Request Status: ${statusBadge(myReq.status)}</h3>
+                                ${myReq.status === 'APPROVED' && myReq.pickupCode ? `
+                                    <p style="margin:0.5rem 0;">Show this pickup code to the donor at collection:</p>
+                                    <div class="pickup-code-box">${escapeHtml(myReq.pickupCode)}</div>
+                                ` : '<p style="margin:0.5rem 0; color:var(--text-700);">Waiting for the donor to review your request.</p>'}
+                                <div style="margin-top:0.85rem;">
+                                    <button type="button" class="btn btn-danger btn-sm" id="cancelReqBtn">Cancel Request</button>
+                                </div>
+                            </div>
+                        `;
+                    } else if (l.status === 'AVAILABLE' && !countdown.expired) {
+                        actionCard = `
+                            <form class="card" id="requestForm">
+                                <h3 style="margin-top:0;">Request This Surplus Food</h3>
+                                <div id="reqAlert"></div>
+                                <div class="form-group">
+                                    <label class="form-label" for="reqNote">Pickup Note (Optional)</label>
+                                    <textarea class="form-control" id="reqNote" rows="2" maxlength="500" placeholder="Estimated arrival time, vehicle info, or meal plan..."></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-accent" id="reqSubmitBtn">Submit Pickup Request</button>
+                            </form>
+                        `;
+                    } else {
+                        actionCard = `<div class="alert alert-warning">This listing is currently ${escapeHtml(l.status)} and not accepting new requests.</div>`;
+                    }
+                } else if (session.role === 'DONOR' && session.id === l.donorId) {
+                    actionCard = `
+                        <div class="alert alert-info">
+                            This is your listing. <a href="/donor-dashboard.html">Manage requests &amp; pickup in Donor Dashboard &rarr;</a>
+                        </div>
+                    `;
+                }
+
+                contentEl.innerHTML = `
+                    <div class="grid-2" style="align-items:start;">
+                        <div>
+                            ${imgHtml}
+                        </div>
+                        <div class="card">
+                            <div class="listing-meta-row" style="margin-bottom:0.6rem;">
+                                <div>
+                                    <span class="badge ${l.dietaryType === 'VEG' ? 'badge-veg' : 'badge-nonveg'}">${escapeHtml(l.dietaryType)}</span>
+                                    <span class="badge badge-available">${escapeHtml(formatCategory(l.category))}</span>
+                                    ${countdown.urgent && !countdown.expired ? '<span class="badge badge-urgent">Urgent &lt; 2h</span>' : ''}
+                                </div>
+                                ${statusBadge(l.status)}
+                            </div>
+
+                            <h1 style="margin:0.25rem 0 0.5rem; font-size:1.65rem;">${escapeHtml(l.title)}</h1>
+                            <p style="color:var(--text-700); margin-top:0;">${escapeHtml(l.description)}</p>
+
+                            <div class="card" style="background:#f9fafb; margin:1rem 0;">
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; font-size:0.92rem;">
+                                    <div><strong>Quantity:</strong> ${escapeHtml(l.quantity)} ${escapeHtml(l.unit)} (~${escapeHtml(l.servingsEstimate)} meals)</div>
+                                    <div><strong>City:</strong> ${escapeHtml(l.city)}</div>
+                                    <div><strong>Prepared:</strong> ${formatDateTime(l.preparedAt)}</div>
+                                    <div><strong>Expires:</strong> ${formatDateTime(l.expiresAt)}</div>
+                                    <div style="grid-column:1 / -1;"><strong>Pickup Address:</strong> ${escapeHtml(l.pickupAddress)}, ${escapeHtml(l.city)}</div>
+                                    <div style="grid-column:1 / -1;">
+                                        <strong>Donor:</strong> ${escapeHtml(l.donorOrganization || l.donorName)}
+                                        ${l.donorVerified ? '<span class="badge badge-verified">Verified Donor</span>' : ''}
+                                    </div>
+                                </div>
+                                <div style="margin-top:0.75rem;">
+                                    <span class="countdown ${countdown.urgent ? 'urgent-text' : ''}" data-expires-at="${escapeHtml(l.expiresAt)}"></span>
+                                </div>
+                            </div>
+
+                            ${actionCard}
+                        </div>
+                    </div>
+                `;
+
+                startCountdownTicker(contentEl);
+
+                document.getElementById('requestForm')?.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const btn = document.getElementById('reqSubmitBtn');
+                    const reqAlert = document.getElementById('reqAlert');
+                    reqAlert.innerHTML = '';
+                    btn.disabled = true;
+                    btn.textContent = 'Submitting...';
+                    try {
+                        await apiFetch(`/api/ngo/listings/${l.id}/requests`, {
+                            method: 'POST',
+                            body: JSON.stringify({ note: document.getElementById('reqNote').value })
+                        });
+                        await load();
+                    } catch (err) {
+                        reqAlert.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                        btn.disabled = false;
+                        btn.textContent = 'Submit Pickup Request';
+                    }
+                });
+
+                document.getElementById('cancelReqBtn')?.addEventListener('click', async () => {
+                    if (!confirm('Cancel this pickup request?')) return;
+                    try {
+                        await apiFetch(`/api/ngo/requests/${myReq.id}/cancel`, { method: 'POST' });
+                        await load();
+                    } catch (err) {
+                        alert(err.message);
+                    }
+                });
+            } catch (err) {
+                stateEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        load();
+    </script>
+</body>
+</html>
+

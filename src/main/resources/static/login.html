@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log In — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container container-narrow">
+        <div class="page-header">
+            <div>
+                <h1>Sign In to FoodBridge</h1>
+                <p class="page-subtitle">Access your Donor, NGO, or Admin workspace.</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div id="loginAlert"></div>
+            <form id="loginForm" novalidate>
+                <div class="form-group">
+                    <label class="form-label" for="email">Email Address *</label>
+                    <input class="form-control" id="email" type="email" required placeholder="you@example.org">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="password">Password *</label>
+                    <input class="form-control" id="password" type="password" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="loginBtn" style="width:100%;">Log In</button>
+            </form>
+
+            <hr style="border:none; border-top:1px solid var(--border); margin:1.35rem 0;">
+
+            <div>
+                <div style="font-weight:700; font-size:0.9rem; margin-bottom:0.55rem; color:var(--text-700);">
+                    Demo Accounts (Quick Fill)
+                </div>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="bistro@foodbridge.org" data-pass="Donor@1234">
+                        Verified Donor (Bistro)
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="hopekitchen@foodbridge.org" data-pass="Ngo@1234">
+                        Verified NGO (Hope Kitchen)
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="newcare@foodbridge.org" data-pass="Ngo@1234">
+                        Pending NGO (NewCare)
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="admin@foodbridge.org" data-pass="Admin@1234">
+                        Admin
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import { apiFetch, initNavbar, escapeHtml } from '/js/api.js';
+
+        initNavbar('login');
+
+        const alertBox = document.getElementById('loginAlert');
+        const form = document.getElementById('loginForm');
+        const emailInput = document.getElementById('email');
+        const passInput = document.getElementById('password');
+
+        document.querySelectorAll('.demo-fill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                emailInput.value = btn.getAttribute('data-email');
+                passInput.value = btn.getAttribute('data-pass');
+            });
+        });
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            alertBox.innerHTML = '';
+            const btn = document.getElementById('loginBtn');
+            btn.disabled = true;
+            btn.textContent = 'Signing in...';
+
+            try {
+                const user = await apiFetch('/api/auth/login', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        email: emailInput.value.trim(),
+                        password: passInput.value
+                    })
+                });
+                if (user.role === 'DONOR') {
+                    window.location.href = '/donor-dashboard.html';
+                } else if (user.role === 'NGO') {
+                    window.location.href = '/browse.html';
+                } else if (user.role === 'ADMIN') {
+                    window.location.href = '/admin-dashboard.html';
+                } else {
+                    window.location.href = '/index.html';
+                }
+            } catch (err) {
+                alertBox.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                btn.disabled = false;
+                btn.textContent = 'Log In';
+            }
+        });
+    </script>
+</body>
+</html>
+

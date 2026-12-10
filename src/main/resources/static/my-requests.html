@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Requests — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>My NGO Pickup Requests</h1>
+                <p class="page-subtitle">Track approvals, show your pickup code to donors, and view rescue history.</p>
+            </div>
+            <a class="btn btn-primary" href="/browse.html">Browse Available Food</a>
+        </div>
+
+        <div id="requestsAlert"></div>
+        <div id="requestsState"></div>
+        <div id="requestsList" style="display:flex; flex-direction:column; gap:1rem;"></div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import { apiFetch, initNavbar, escapeHtml, formatDateTime, statusBadge } from '/js/api.js';
+
+        async function bootstrap() {
+            const session = await initNavbar('requests');
+            if (!session || !session.authenticated || session.role !== 'NGO') {
+                window.location.href = '/login.html';
+                return;
+            }
+            await loadRequests();
+        }
+
+        async function loadRequests() {
+            const stateEl = document.getElementById('requestsState');
+            const listEl = document.getElementById('requestsList');
+            stateEl.innerHTML = '<div class="state-box"><div class="spinner"></div>Loading your requests...</div>';
+            listEl.innerHTML = '';
+
+            try {
+                const reqs = await apiFetch('/api/ngo/requests');
+                if (!reqs || reqs.length === 0) {
+                    stateEl.innerHTML = '<div class="state-box">You have not requested any surplus food yet. <a href="/browse.html">Browse listings &rarr;</a></div>';
+                    return;
+                }
+                stateEl.innerHTML = '';
+
+                listEl.innerHTML = reqs.map(r => `
+                    <div class="card">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
+                            <div>
+                                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                    <h3 style="margin:0;">
+                                        <a href="/listing.html?id=${r.listingId}">${escapeHtml(r.listingTitle)}</a>
+                                    </h3>
+                                    ${statusBadge(r.status)}
+                                    <span style="font-size:0.84rem; color:var(--text-500);">Listing: ${escapeHtml(r.listingStatus)}</span>
+                                </div>
+                                <div style="font-size:0.9rem; color:var(--text-700); margin-top:0.4rem;">
+                                    <strong>${escapeHtml(r.quantity)} ${escapeHtml(r.unit)}</strong> &middot;
+                                    Pickup: ${escapeHtml(r.pickupAddress)}, ${escapeHtml(r.city)}
+                                </div>
+                                <div style="font-size:0.86rem; color:var(--text-500); margin-top:0.25rem;">
+                                    Donor: ${escapeHtml(r.donorName)} (${escapeHtml(r.donorPhone)}) &middot;
+                                    Expires ${formatDateTime(r.listingExpiresAt)}
+                                </div>
+                                ${r.note ? `<div style="font-size:0.86rem; color:var(--text-700); margin-top:0.3rem;">Note: "${escapeHtml(r.note)}"</div>` : ''}
+                            </div>
+
+                            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.5rem;">
+                                ${r.status === 'APPROVED' && r.pickupCode ? `
+                                    <div style="text-align:right;">
+                                        <div style="font-size:0.78rem; font-weight:700; color:var(--orange-600); margin-bottom:0.2rem;">PICKUP CODE</div>
+                                        <div class="pickup-code-box">${escapeHtml(r.pickupCode)}</div>
+                                    </div>
+                                ` : ''}
+                                ${(r.status === 'PENDING' || r.status === 'APPROVED') ? `
+                                    <button type="button" class="btn btn-danger btn-sm cancel-btn" data-id="${r.id}">
+                                        Cancel Request
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+
+                document.querySelectorAll('.cancel-btn').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        if (!confirm('Cancel this request? If approved, the listing will become available again.')) return;
+                        try {
+                            await apiFetch(`/api/ngo/requests/${btn.getAttribute('data-id')}/cancel`, { method: 'POST' });
+                            document.getElementById('requestsAlert').innerHTML = '<div class="alert alert-success">Request cancelled.</div>';
+                            await loadRequests();
+                        } catch (err) {
+                            document.getElementById('requestsAlert').innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                        }
+                    });
+                });
+            } catch (err) {
+                stateEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        bootstrap();
+    </script>
+</body>
+</html>
+

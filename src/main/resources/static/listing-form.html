@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post / Edit Food Listing — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container container-narrow">
+        <div class="page-header">
+            <div>
+                <h1 id="formHeading">Post Surplus Food</h1>
+                <p class="page-subtitle">Provide accurate pickup details and a realistic expiry time.</p>
+            </div>
+            <a class="btn btn-outline btn-sm" href="/donor-dashboard.html">&larr; Back to Dashboard</a>
+        </div>
+
+        <div class="card">
+            <div id="formAlert"></div>
+            <form id="listingForm" novalidate>
+                <div class="form-group">
+                    <label class="form-label" for="title">Food Title *</label>
+                    <input class="form-control" id="title" required maxlength="150" placeholder="e.g. Fresh Vegetable Pulao & Dal Trays">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="description">Description &amp; Packaging *</label>
+                    <textarea class="form-control" id="description" rows="3" required maxlength="2000" placeholder="Describe ingredients, storage condition, and container type..."></textarea>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="category">Category *</label>
+                        <select class="form-select" id="category">
+                            <option value="COOKED_MEALS">Cooked Meals</option>
+                            <option value="BAKERY">Bakery</option>
+                            <option value="PRODUCE">Fresh Produce</option>
+                            <option value="DAIRY">Dairy</option>
+                            <option value="PACKAGED">Packaged</option>
+                            <option value="BEVERAGES">Beverages</option>
+                            <option value="OTHER">Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dietaryType">Veg / Non-Veg *</label>
+                        <select class="form-select" id="dietaryType">
+                            <option value="VEG">Vegetarian (VEG)</option>
+                            <option value="NON_VEG">Non-Vegetarian (NON-VEG)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid-3" style="grid-template-columns:1fr 1fr 1fr;">
+                    <div class="form-group">
+                        <label class="form-label" for="quantity">Quantity *</label>
+                        <input class="form-control" id="quantity" type="number" min="1" required value="20">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="unit">Unit *</label>
+                        <input class="form-control" id="unit" required maxlength="40" placeholder="meals / kg / boxes" value="meals">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="servings">Est. Meals *</label>
+                        <input class="form-control" id="servings" type="number" min="1" required value="20">
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="preparedAt">Prepared Time *</label>
+                        <input class="form-control" id="preparedAt" type="datetime-local" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="expiresAt">Expiry Time (Must be future) *</label>
+                        <input class="form-control" id="expiresAt" type="datetime-local" required>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="city">City *</label>
+                        <input class="form-control" id="city" required maxlength="100">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="pickupAddress">Pickup Address *</label>
+                        <input class="form-control" id="pickupAddress" required maxlength="255">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="imageFile">Food Photo (JPEG / PNG / WebP, max 5 MB)</label>
+                    <input class="form-control" id="imageFile" type="file" accept="image/jpeg,image/png,image/webp">
+                    <div id="imagePreviewWrap" style="margin-top:0.65rem; display:none;">
+                        <img id="imagePreview" alt="Uploaded preview" style="max-height:180px; border-radius:var(--radius-sm); border:1px solid var(--border);">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="submitBtn">Publish Listing</button>
+            </form>
+        </div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import { apiFetch, initNavbar, escapeHtml } from '/js/api.js';
+
+        const params = new URLSearchParams(window.location.search);
+        const editId = params.get('id');
+        let uploadedImagePath = null;
+
+        function toLocalInputValue(date) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        }
+
+        async function bootstrap() {
+            const session = await initNavbar('listing-form');
+            if (!session || !session.authenticated || session.role !== 'DONOR') {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            const now = new Date();
+            document.getElementById('preparedAt').value = toLocalInputValue(new Date(now.getTime() - 30 * 60000));
+            document.getElementById('expiresAt').value = toLocalInputValue(new Date(now.getTime() + 4 * 3600000));
+            document.getElementById('city').value = session.city || '';
+            document.getElementById('pickupAddress').value = session.address || '';
+
+            if (editId) {
+                document.getElementById('formHeading').textContent = 'Edit Food Listing';
+                document.getElementById('submitBtn').textContent = 'Save Changes';
+                try {
+                    const detail = await apiFetch(`/api/listings/${editId}`);
+                    const l = detail.listing;
+                    document.getElementById('title').value = l.title;
+                    document.getElementById('description').value = l.description;
+                    document.getElementById('category').value = l.category;
+                    document.getElementById('dietaryType').value = l.dietaryType;
+                    document.getElementById('quantity').value = l.quantity;
+                    document.getElementById('unit').value = l.unit;
+                    document.getElementById('servings').value = l.servingsEstimate;
+                    document.getElementById('preparedAt').value = toLocalInputValue(new Date(l.preparedAt));
+                    document.getElementById('expiresAt').value = toLocalInputValue(new Date(l.expiresAt));
+                    document.getElementById('city').value = l.city;
+                    document.getElementById('pickupAddress').value = l.pickupAddress;
+                    if (l.imagePath) {
+                        uploadedImagePath = l.imagePath;
+                        showPreview(l.imagePath);
+                    }
+                } catch (err) {
+                    document.getElementById('formAlert').innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                }
+            }
+        }
+
+        function showPreview(src) {
+            document.getElementById('imagePreview').src = src;
+            document.getElementById('imagePreviewWrap').style.display = 'block';
+        }
+
+        document.getElementById('imageFile').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const alertEl = document.getElementById('formAlert');
+            alertEl.innerHTML = '';
+
+            if (file.size > 5 * 1024 * 1024) {
+                alertEl.innerHTML = '<div class="alert alert-error">Image exceeds 5 MB limit.</div>';
+                e.target.value = '';
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('file', file);
+            try {
+                const res = await apiFetch('/api/uploads/image', { method: 'POST', body: fd });
+                uploadedImagePath = res.imagePath;
+                showPreview(res.imagePath);
+            } catch (err) {
+                alertEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                e.target.value = '';
+            }
+        });
+
+        document.getElementById('listingForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const alertEl = document.getElementById('formAlert');
+            alertEl.innerHTML = '';
+
+            const prepVal = document.getElementById('preparedAt').value;
+            const expVal = document.getElementById('expiresAt').value;
+            if (!prepVal || !expVal) {
+                alertEl.innerHTML = '<div class="alert alert-error">Please select both prepared and expiry times.</div>';
+                return;
+            }
+
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+
+            const payload = {
+                title: document.getElementById('title').value,
+                description: document.getElementById('description').value,
+                category: document.getElementById('category').value,
+                dietaryType: document.getElementById('dietaryType').value,
+                quantity: parseInt(document.getElementById('quantity').value, 10),
+                unit: document.getElementById('unit').value,
+                servingsEstimate: parseInt(document.getElementById('servings').value, 10),
+                preparedAt: new Date(prepVal).toISOString(),
+                expiresAt: new Date(expVal).toISOString(),
+                city: document.getElementById('city').value,
+                pickupAddress: document.getElementById('pickupAddress').value,
+                imagePath: uploadedImagePath
+            };
+
+            try {
+                if (editId) {
+                    await apiFetch(`/api/donor/listings/${editId}`, {
+                        method: 'PUT',
+                        body: JSON.stringify(payload)
+                    });
+                } else {
+                    await apiFetch('/api/donor/listings', {
+                        method: 'POST',
+                        body: JSON.stringify(payload)
+                    });
+                }
+                window.location.href = '/donor-dashboard.html';
+            } catch (err) {
+                alertEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+                btn.disabled = false;
+                btn.textContent = editId ? 'Save Changes' : 'Publish Listing';
+            }
+        });
+
+        bootstrap();
+    </script>
+</body>
+</html>
+

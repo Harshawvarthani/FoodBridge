@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FoodBridge — Rescue Surplus Food Before It Expires</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <section class="hero">
+        <div class="hero-inner">
+            <div>
+                <span class="hero-badge">Zero-Waste Surplus Food Network</span>
+                <h1>Bridge Surplus Meals to Communities in Minutes.</h1>
+                <p>
+                    Restaurants, caterers, and households post fresh surplus food before it spoils.
+                    Verified NGOs claim, collect with secure pickup codes, and deliver meals to people who need them.
+                </p>
+                <div class="hero-actions">
+                    <a class="btn btn-accent" href="/browse.html">Browse Surplus Food</a>
+                    <a class="btn btn-outline-light" href="/register.html">Join as Donor or NGO</a>
+                </div>
+            </div>
+            <div class="hero-stats-card" id="heroStats">
+                <div class="hero-stat">
+                    <div class="hero-stat-num" id="statMealsSaved">--</div>
+                    <div class="hero-stat-label">Meals Rescued</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num" id="statActiveListings">--</div>
+                    <div class="hero-stat-label">Active Listings Now</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num" id="statCompleted">--</div>
+                    <div class="hero-stat-label">Pickups Completed</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-num" id="statVerifiedNgos">--</div>
+                    <div class="hero-stat-label">Verified NGOs</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <main class="container">
+        <section style="margin-bottom:2.25rem;">
+            <div class="page-header">
+                <div>
+                    <h1>Urgent &amp; Available Food Nearby</h1>
+                    <p class="page-subtitle">Items highlighted in orange expire in under 2 hours.</p>
+                </div>
+                <a class="btn btn-outline" href="/browse.html">View All Listings &rarr;</a>
+            </div>
+            <div id="landingListingsState"></div>
+            <div class="grid-3" id="landingListingsGrid"></div>
+        </section>
+
+        <section class="grid-3" style="margin-top:1rem;">
+            <div class="card">
+                <span class="badge badge-available" style="margin-bottom:0.5rem;">1. Donors Post</span>
+                <h3 style="margin:0.25rem 0 0.5rem;">List Surplus Food Fast</h3>
+                <p style="margin:0; color:var(--text-500); font-size:0.93rem;">
+                    Add quantity, dietary type, pickup window, and photo. Expiry countdowns keep pickups timely.
+                </p>
+            </div>
+            <div class="card">
+                <span class="badge badge-reserved" style="margin-bottom:0.5rem;">2. Verified NGOs Request</span>
+                <h3 style="margin:0.25rem 0 0.5rem;">Safe, Verified Claims</h3>
+                <p style="margin:0; color:var(--text-500); font-size:0.93rem;">
+                    Only admin-verified NGOs can claim food. Approving one NGO automatically locks the listing and issues a pickup code.
+                </p>
+            </div>
+            <div class="card">
+                <span class="badge badge-collected" style="margin-bottom:0.5rem;">3. Handshake Pickup</span>
+                <h3 style="margin:0.25rem 0 0.5rem;">Confirm with Pickup Code</h3>
+                <p style="margin:0; color:var(--text-500); font-size:0.93rem;">
+                    The NGO presents the 6-character code at pickup; the donor enters it to mark the meals rescued.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs
+    </footer>
+
+    <script type="module">
+        import { apiFetch, initNavbar, renderListingCard, startCountdownTicker, escapeHtml } from '/js/api.js';
+
+        initNavbar('home');
+
+        async function loadLanding() {
+            const stateEl = document.getElementById('landingListingsState');
+            const gridEl = document.getElementById('landingListingsGrid');
+            stateEl.innerHTML = '<div class="state-box"><div class="spinner"></div>Loading live surplus food...</div>';
+
+            try {
+                const [stats, listings] = await Promise.all([
+                    apiFetch('/api/stats/public'),
+                    apiFetch('/api/listings')
+                ]);
+
+                document.getElementById('statMealsSaved').textContent = stats.mealsSaved ?? 0;
+                document.getElementById('statActiveListings').textContent = stats.activeListings ?? 0;
+                document.getElementById('statCompleted').textContent = stats.completedDonations ?? 0;
+                document.getElementById('statVerifiedNgos').textContent = stats.verifiedNgos ?? 0;
+
+                if (!listings || listings.length === 0) {
+                    stateEl.innerHTML = '<div class="state-box">No active surplus food listings right now. Check back soon!</div>';
+                    return;
+                }
+
+                stateEl.innerHTML = '';
+                gridEl.innerHTML = listings.slice(0, 6).map(renderListingCard).join('');
+                startCountdownTicker(gridEl);
+            } catch (err) {
+                stateEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        loadLanding();
+    </script>
+</body>
+</html>
+

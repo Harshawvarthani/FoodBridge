@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container container-narrow">
+        <div class="page-header">
+            <div>
+                <h1>Create Your FoodBridge Account</h1>
+                <p class="page-subtitle">Register as a food donor (restaurant/individual) or an NGO.</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="tabs">
+                <button type="button" class="tab-btn active" id="tabDonor">Register as Donor</button>
+                <button type="button" class="tab-btn" id="tabNgo">Register as NGO</button>
+            </div>
+
+            <div id="formAlert"></div>
+
+            <!-- Donor Form -->
+            <form id="donorForm" novalidate>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="dFullName">Full Name *</label>
+                        <input class="form-control" id="dFullName" required maxlength="120">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dPhone">Phone Number *</label>
+                        <input class="form-control" id="dPhone" required maxlength="30" placeholder="+91-98000-00000">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="dEmail">Email *</label>
+                        <input class="form-control" id="dEmail" type="email" required maxlength="150">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dPassword">Password (min 8 chars) *</label>
+                        <input class="form-control" id="dPassword" type="password" required minlength="8">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="dType">Donor Type *</label>
+                        <select class="form-select" id="dType">
+                            <option value="RESTAURANT">Restaurant / Caterer / Bakery</option>
+                            <option value="INDIVIDUAL">Individual / Household</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dOrg">Restaurant / Organization Name</label>
+                        <input class="form-control" id="dOrg" maxlength="160" placeholder="Required for restaurants">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="dCity">City *</label>
+                        <input class="form-control" id="dCity" required maxlength="100" placeholder="e.g. Bengaluru">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dLicense">Food License (Optional)</label>
+                        <input class="form-control" id="dLicense" maxlength="80" placeholder="FSSAI / Business ID">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="dAddress">Default Pickup Address *</label>
+                    <input class="form-control" id="dAddress" required maxlength="255">
+                </div>
+                <button type="submit" class="btn btn-primary" id="donorSubmitBtn">Create Donor Account</button>
+            </form>
+
+            <!-- NGO Form -->
+            <form id="ngoForm" style="display:none;" novalidate>
+                <div class="alert alert-info">
+                    NGO accounts require admin verification before requesting food listings.
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="nOrg">NGO Organization Name *</label>
+                        <input class="form-control" id="nOrg" required maxlength="160">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="nRegNum">Registration Number *</label>
+                        <input class="form-control" id="nRegNum" required maxlength="100">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="nFullName">Your Full Name *</label>
+                        <input class="form-control" id="nFullName" required maxlength="120">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="nContact">Primary Contact Person *</label>
+                        <input class="form-control" id="nContact" required maxlength="120">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="nEmail">Official Email *</label>
+                        <input class="form-control" id="nEmail" type="email" required maxlength="150">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="nPhone">Phone Number *</label>
+                        <input class="form-control" id="nPhone" required maxlength="30">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="nPassword">Password (min 8 chars) *</label>
+                        <input class="form-control" id="nPassword" type="password" required minlength="8">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="nCapacity">Daily Meal Capacity</label>
+                        <input class="form-control" id="nCapacity" type="number" min="1" placeholder="e.g. 200">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="nCity">City *</label>
+                        <input class="form-control" id="nCity" required maxlength="100">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="nAddress">NGO Address *</label>
+                        <input class="form-control" id="nAddress" required maxlength="255">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-accent" id="ngoSubmitBtn">Register NGO Account</button>
+            </form>
+        </div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import { apiFetch, initNavbar, escapeHtml } from '/js/api.js';
+
+        initNavbar('register');
+
+        const tabDonor = document.getElementById('tabDonor');
+        const tabNgo = document.getElementById('tabNgo');
+        const donorForm = document.getElementById('donorForm');
+        const ngoForm = document.getElementById('ngoForm');
+        const alertBox = document.getElementById('formAlert');
+
+        function showMode(mode) {
+            alertBox.innerHTML = '';
+            const isDonor = mode === 'donor';
+            tabDonor.classList.toggle('active', isDonor);
+            tabNgo.classList.toggle('active', !isDonor);
+            donorForm.style.display = isDonor ? 'block' : 'none';
+            ngoForm.style.display = isDonor ? 'none' : 'block';
+        }
+
+        tabDonor.addEventListener('click', () => showMode('donor'));
+        tabNgo.addEventListener('click', () => showMode('ngo'));
+
+        function renderError(err) {
+            let details = '';
+            if (err.fieldErrors) {
+                details = '<ul style="margin:0.4rem 0 0 1.2rem;">' +
+                    Object.entries(err.fieldErrors).map(([k, v]) => `<li>${escapeHtml(k)}: ${escapeHtml(v)}</li>`).join('') +
+                    '</ul>';
+            }
+            alertBox.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}${details}</div>`;
+        }
+
+        donorForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            alertBox.innerHTML = '';
+            const btn = document.getElementById('donorSubmitBtn');
+            btn.disabled = true;
+            btn.textContent = 'Creating account...';
+
+            try {
+                await apiFetch('/api/auth/register/donor', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        fullName: document.getElementById('dFullName').value,
+                        phone: document.getElementById('dPhone').value,
+                        email: document.getElementById('dEmail').value,
+                        password: document.getElementById('dPassword').value,
+                        donorType: document.getElementById('dType').value,
+                        organizationName: document.getElementById('dOrg').value,
+                        city: document.getElementById('dCity').value,
+                        licenseNumber: document.getElementById('dLicense').value,
+                        address: document.getElementById('dAddress').value
+                    })
+                });
+                alertBox.innerHTML = '<div class="alert alert-success">Donor account created! <a href="/login.html">Log in now &rarr;</a></div>';
+                donorForm.reset();
+            } catch (err) {
+                renderError(err);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Create Donor Account';
+            }
+        });
+
+        ngoForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            alertBox.innerHTML = '';
+            const btn = document.getElementById('ngoSubmitBtn');
+            btn.disabled = true;
+            btn.textContent = 'Registering NGO...';
+
+            const capVal = document.getElementById('nCapacity').value;
+            try {
+                await apiFetch('/api/auth/register/ngo', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        organizationName: document.getElementById('nOrg').value,
+                        registrationNumber: document.getElementById('nRegNum').value,
+                        fullName: document.getElementById('nFullName').value,
+                        contactPerson: document.getElementById('nContact').value,
+                        email: document.getElementById('nEmail').value,
+                        phone: document.getElementById('nPhone').value,
+                        password: document.getElementById('nPassword').value,
+                        capacityPerDay: capVal ? parseInt(capVal, 10) : null,
+                        city: document.getElementById('nCity').value,
+                        address: document.getElementById('nAddress').value
+                    })
+                });
+                alertBox.innerHTML = '<div class="alert alert-success">NGO registered! An admin will verify your organization shortly. <a href="/login.html">Log in &rarr;</a></div>';
+                ngoForm.reset();
+            } catch (err) {
+                renderError(err);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Register NGO Account';
+            }
+        });
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Browse Surplus Food — FoodBridge</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <header class="navbar" id="navbar"></header>
+
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>Browse Available Surplus Food</h1>
+                <p class="page-subtitle">Sorted by soonest expiry so urgent meals are rescued first.</p>
+            </div>
+        </div>
+
+        <div id="ngoNotice"></div>
+
+        <form class="filter-bar" id="filterForm">
+            <input class="form-control" id="qInput" placeholder="Search food, donor, or area...">
+            <input class="form-control" id="cityInput" placeholder="City (e.g. Bengaluru)">
+            <select class="form-select" id="categorySelect">
+                <option value="">All Categories</option>
+                <option value="COOKED_MEALS">Cooked Meals</option>
+                <option value="BAKERY">Bakery</option>
+                <option value="PRODUCE">Fresh Produce</option>
+                <option value="DAIRY">Dairy</option>
+                <option value="PACKAGED">Packaged</option>
+                <option value="BEVERAGES">Beverages</option>
+                <option value="OTHER">Other</option>
+            </select>
+            <select class="form-select" id="dietSelect">
+                <option value="">All Dietary</option>
+                <option value="VEG">Veg</option>
+                <option value="NON_VEG">Non-Veg</option>
+            </select>
+            <label style="display:flex; align-items:center; gap:0.4rem; font-size:0.88rem; font-weight:600; white-space:nowrap;">
+                <input type="checkbox" id="urgentCheck"> Urgent (&lt; 2h)
+            </label>
+            <button type="submit" class="btn btn-primary">Filter</button>
+        </form>
+
+        <div id="browseState"></div>
+        <div class="grid-3" id="browseGrid"></div>
+    </main>
+
+    <footer class="footer">FoodBridge &middot; Connecting Surplus Food Donors &amp; Verified NGOs</footer>
+
+    <script type="module">
+        import { apiFetch, initNavbar, renderListingCard, startCountdownTicker, escapeHtml } from '/js/api.js';
+
+        let tickerId = null;
+
+        async function bootstrap() {
+            const session = await initNavbar('browse');
+            const notice = document.getElementById('ngoNotice');
+            if (session && session.authenticated && session.role === 'NGO' && !session.verified) {
+                notice.innerHTML = `
+                    <div class="alert alert-warning">
+                        Your NGO account is currently <strong>pending admin verification</strong>.
+                        You can browse listings now, and once verified you will be able to submit pickup requests.
+                    </div>
+                `;
+            }
+            await loadListings();
+        }
+
+        async function loadListings() {
+            const stateEl = document.getElementById('browseState');
+            const gridEl = document.getElementById('browseGrid');
+
+            if (tickerId) {
+                clearInterval(tickerId);
+                tickerId = null;
+            }
+
+            stateEl.innerHTML = '<div class="state-box"><div class="spinner"></div>Searching available listings...</div>';
+            gridEl.innerHTML = '';
+
+            const params = new URLSearchParams();
+            const q = document.getElementById('qInput').value.trim();
+            const city = document.getElementById('cityInput').value.trim();
+            const category = document.getElementById('categorySelect').value;
+            const dietaryType = document.getElementById('dietSelect').value;
+            const urgentOnly = document.getElementById('urgentCheck').checked;
+
+            if (q) params.set('q', q);
+            if (city) params.set('city', city);
+            if (category) params.set('category', category);
+            if (dietaryType) params.set('dietaryType', dietaryType);
+            if (urgentOnly) params.set('urgentOnly', 'true');
+
+            try {
+                const items = await apiFetch('/api/listings?' + params.toString());
+                if (!items || items.length === 0) {
+                    stateEl.innerHTML = '<div class="state-box">No available food listings match your filters.</div>';
+                    return;
+                }
+                stateEl.innerHTML = '';
+                gridEl.innerHTML = items.map(renderListingCard).join('');
+                tickerId = startCountdownTicker(gridEl);
+            } catch (err) {
+                stateEl.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        document.getElementById('filterForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            loadListings();
+        });
+        document.getElementById('urgentCheck').addEventListener('change', loadListings);
+
+        bootstrap();
+    </script>
+</body>
+</html>
+
